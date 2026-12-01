@@ -1,7 +1,11 @@
 # =============================================================================
 # Manual unpublish of @vibecontrols/vibe-plugin-ai-claude versions from npmjs.
 # =============================================================================
-# Uses the same NPM_TOKEN granular token as release.yml.
+# Uses the NPM_TOKEN repository secret. release.yml no longer uses a token: it
+# publishes through npm trusted publishing (BOFF-17508), which only covers
+# `npm publish`. Unpublish and deprecate need an owner npm session with 2FA,
+# and once the package is set to disallow tokens this workflow can no longer
+# do them; run `npm unpublish` / `npm deprecate` from a maintainer session.
 # Within the npm 72-hour unpublish window; after that, falls back to deprecate.
 # =============================================================================
 
