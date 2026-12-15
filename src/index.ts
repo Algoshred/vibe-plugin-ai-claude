@@ -673,6 +673,17 @@ class ClaudeProvider implements AIAgentProvider {
       .catch(() => {});
   }
 
+  dispose(): void {
+    this.sessions.clear();
+    this.cachedApiKey = undefined;
+    this.cachedAuthToken = undefined;
+    this.adapter = null;
+    this.activeMode = null;
+    this.hostServices = null;
+    this.logIngester = null;
+    this.logger = null;
+  }
+
   getSupportedModes(): ProviderMode[] {
     return [...SUPPORTED_MODES];
   }
@@ -1285,51 +1296,56 @@ function createPrereqsRoutes() {
 const PLUGIN_NAME = "claude";
 const PLUGIN_VERSION = "1.0.0";
 
-const provider = new ClaudeProvider();
-
-const lifecycle = createLifecycleHooks({
-  name: PLUGIN_NAME,
-  telemetryEventName: "ai.provider.ready",
-  onInit: (hostServices: HostServices) => {
-    provider.setHostServices(hostServices);
-    new TelemetryEmitter(PLUGIN_NAME, PLUGIN_VERSION, hostServices).emit(
-      "ai.provider.ready",
-      { provider: PLUGIN_NAME },
-    );
-  },
-  onShutdown: () => {
-    for (const [id] of (provider as ClaudeProvider)["sessions"]) {
-      provider.destroySession(id).catch(() => {});
-    }
-  },
-});
-
 type ClaudeVibePlugin = VibePlugin & {
   providers?: { ai?: AIAgentProvider };
 };
 
-export const createPlugin = (_ctx: ProfileContext): ClaudeVibePlugin => ({
-  capabilities: {
-    secrets: "read",
-    subprocess: true,
-    gateway: false,
-    telemetry: true,
-  },
-  name: PLUGIN_NAME,
-  version: PLUGIN_VERSION,
-  description:
-    "Claude AI agent provider for VibeControls (dual-mode: SDK + CLI)",
-  tags: ["provider", "integration"],
-  apiPrefix: API_PREFIX,
-  prerequisites: [
-    {
-      name: CLI_COMMAND,
-      kind: "npm",
-      requiresSudo: false,
+export const createPlugin = (_ctx: ProfileContext): ClaudeVibePlugin => {
+  const provider = new ClaudeProvider();
+
+  const lifecycle = createLifecycleHooks({
+    name: PLUGIN_NAME,
+    telemetryEventName: "ai.provider.ready",
+    onInit: (hostServices: HostServices) => {
+      provider.setHostServices(hostServices);
+      new TelemetryEmitter(PLUGIN_NAME, PLUGIN_VERSION, hostServices).emit(
+        "ai.provider.ready",
+        { provider: PLUGIN_NAME },
+      );
     },
-  ],
-  providers: { ai: provider },
-  createRoutes: () => createPrereqsRoutes(),
-  onServerStart: lifecycle.onServerStart,
-  onServerStop: lifecycle.onServerStop,
-});
+    onShutdown: async () => {
+      await Promise.all(
+        Array.from(provider["sessions"].keys()).map((id) =>
+          provider.destroySession(id).catch(() => {}),
+        ),
+      );
+      provider.dispose();
+    },
+  });
+
+  return {
+    capabilities: {
+      secrets: "read",
+      subprocess: true,
+      gateway: false,
+      telemetry: true,
+    },
+    name: PLUGIN_NAME,
+    version: PLUGIN_VERSION,
+    description:
+      "Claude AI agent provider for VibeControls (dual-mode: SDK + CLI)",
+    tags: ["provider", "integration"],
+    apiPrefix: API_PREFIX,
+    prerequisites: [
+      {
+        name: CLI_COMMAND,
+        kind: "npm",
+        requiresSudo: false,
+      },
+    ],
+    providers: { ai: provider },
+    createRoutes: () => createPrereqsRoutes(),
+    onServerStart: lifecycle.onServerStart,
+    onServerStop: lifecycle.onServerStop,
+  };
+};
