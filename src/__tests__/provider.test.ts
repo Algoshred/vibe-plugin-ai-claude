@@ -493,4 +493,31 @@ describe("permissionFlags", () => {
       "acceptEdits",
     ]);
   });
+
+  it("declares supportedPermissionModes per execution mode and rejects unknown modes", async () => {
+    expect(provider.getSupportedPermissionModes?.("cli")).toEqual([
+      "plan",
+      "acceptEdits",
+      "fullAuto",
+    ]);
+    expect(provider.getSupportedPermissionModes?.("sdk")).toEqual([]);
+
+    provider.setMode?.("cli");
+    expect(provider.getCapabilities?.().supportedPermissionModes).toEqual([
+      "plan",
+      "acceptEdits",
+      "fullAuto",
+    ]);
+
+    provider.setMode?.("sdk");
+    expect(provider.getCapabilities?.().supportedPermissionModes).toEqual([]);
+
+    await expect(
+      provider.createSession({
+        name: "bad-perm",
+        agentType: "claude",
+        permissionMode: "yolo" as never,
+      }),
+    ).rejects.toThrow(/does not support permissionMode/i);
+  });
 });
