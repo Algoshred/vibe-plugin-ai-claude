@@ -50,6 +50,7 @@ interface AIProviderCapabilities {
   voiceMode: boolean;
   cancelSupport: boolean;
   modelListing: boolean;
+  supportedPermissionModes?: PermissionMode[];
 }
 
 interface AIFileAttachment {
@@ -65,6 +66,12 @@ type AILogType =
   "input" | "output" | "thinking" | "event" | "error" | "metadata";
 
 export type PermissionMode = "plan" | "acceptEdits" | "fullAuto";
+
+export const CLI_SUPPORTED_PERMISSION_MODES: readonly PermissionMode[] = [
+  "plan",
+  "acceptEdits",
+  "fullAuto",
+];
 
 interface AISessionConfig {
   name: string;
@@ -176,6 +183,7 @@ interface AIAgentProvider {
   attachFiles?(sessionId: string, files: AIFileAttachment[]): Promise<void>;
   getMode?(): ProviderMode;
   setMode?(mode: ProviderMode): void;
+  getSupportedPermissionModes?(mode?: ProviderMode): PermissionMode[];
   getCliLaunchSpec(): {
     binary: string;
     baseArgs?: string[];
@@ -689,6 +697,11 @@ class ClaudeProvider implements AIAgentProvider {
     return [...SUPPORTED_MODES];
   }
 
+  getSupportedPermissionModes(mode?: ProviderMode): PermissionMode[] {
+    const targetMode = mode ?? this.getMode();
+    return targetMode === "cli" ? [...CLI_SUPPORTED_PERMISSION_MODES] : [];
+  }
+
   getDisplayName(): string {
     return DISPLAY_NAME;
   }
@@ -786,6 +799,16 @@ class ClaudeProvider implements AIAgentProvider {
   // ── Session Management ───────────────────────────────────────────────
 
   async createSession(config: AISessionConfig): Promise<AISession> {
+    if (
+      config.permissionMode !== undefined &&
+      !(CLI_SUPPORTED_PERMISSION_MODES as readonly string[]).includes(
+        config.permissionMode,
+      )
+    ) {
+      throw new Error(
+        `Claude does not support permissionMode '${String(config.permissionMode)}'. Supported CLI modes: ${CLI_SUPPORTED_PERMISSION_MODES.join(", ")}.`,
+      );
+    }
     const id =
       (config.providerConfig?.["sessionId"] as string) || crypto.randomUUID();
     const now = new Date().toISOString();
@@ -982,6 +1005,7 @@ class ClaudeProvider implements AIAgentProvider {
       voiceMode: false,
       cancelSupport: mode === "sdk",
       modelListing: true,
+      supportedPermissionModes: this.getSupportedPermissionModes(mode),
     };
   }
 
@@ -1024,6 +1048,16 @@ class ClaudeProvider implements AIAgentProvider {
     config: Partial<AISessionConfig>,
   ): Promise<void> {
     const session = this.getSession(sessionId);
+    if (
+      config.permissionMode !== undefined &&
+      !(CLI_SUPPORTED_PERMISSION_MODES as readonly string[]).includes(
+        config.permissionMode,
+      )
+    ) {
+      throw new Error(
+        `Claude does not support permissionMode '${String(config.permissionMode)}'. Supported CLI modes: ${CLI_SUPPORTED_PERMISSION_MODES.join(", ")}.`,
+      );
+    }
     Object.assign(session.config, config);
     session.updatedAt = new Date().toISOString();
   }
